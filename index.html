@@ -4,11 +4,24 @@
 <form id="f"><label for="c">Clave</label><input id="c" autocomplete="current-password" autocapitalize="characters" autocorrect="off" spellcheck="false" required><button id="b">Abrir</button><p id="m" role="status"></p></form>
 <script>
 const $=i=>document.getElementById(i),di=t=>$('m').textContent=t,db=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open('visuales-clave',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('k',m),q=f(t.objectStore('k'));t.oncomplete=()=>{r.result.close();ok(q.result)};t.onerror=()=>no(t.error)}});
-const listo='serviceWorker'in navigator?navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>navigator.serviceWorker.controller||new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))):Promise.reject();listo.catch(()=>di('Abrila en Safari o Chrome, sin navegación privada.'));
-$('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;di('Abriendo…');try{
- const c=$('c').value.toUpperCase().replace(/[^A-Z0-9]/g,''),x=await fetch('datos/indice');if(!x.ok)throw 1;const d=new Uint8Array(await x.arrayBuffer()),k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:d.slice(0,16),iterations:600000},k0,{name:'AES-GCM',length:256},false,['decrypt']);
- try{await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},k,d.slice(28))}catch{di('Esa clave no es. Revisala y probá de nuevo.');$('b').disabled=false;return}
- await listo;await db('readwrite',s=>s.put(k,'k'));
- di('Guardando en el teléfono…');const w=navigator.serviceWorker;await new Promise((ok,no)=>{const h=new MessageChannel();h.port1.onmessage=v=>v.data.n?di(`Guardando en el teléfono… ${Math.round(v.data.n*100)} %`):v.data.ok?ok():no();w.controller.postMessage('baja',[h.port2])});location.reload()}
- catch{di('No se pudo descargar. Revisá la conexión y probá de nuevo.');$('b').disabled=false}};
+const espera=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('tiempo')),ms))]);
+// el trabajador guarda la app para abrirla sin internet; si este navegador no lo tiene, se abre igual, en memoria
+const obrero='serviceWorker'in navigator?navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>r.active):Promise.reject(Error('sin trabajador'));obrero.catch(()=>{});
+const abreDatos=(k,d,n=0)=>crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(n,n+12)},k,d.slice(n+12));
+const baja=async u=>{const x=await fetch(u);if(!x.ok)throw Error('descarga '+x.status);return new Uint8Array(await x.arrayBuffer())};
+async function enMemoria(k,m){
+ const uno=async p=>{const x=m[p];return new Blob([await abreDatos(k,await baja('datos/'+x[0]))],{type:x[1]})},L=Object.keys(m).filter(p=>!m[p][2]),U={},T={};let n=0;
+ for(let i=0;i<L.length;i+=6)await Promise.all(L.slice(i,i+6).map(async p=>{const b=await uno(p);if(/\.(html|css)$/.test(p))T[p]=await b.text();else U[p]=URL.createObjectURL(b);di(`Abriendo… ${Math.round(++n/L.length*100)} %`)}));
+ const css=T['fonts.css'].replace(/url\((['"]?)([^)'"]+)\1\)/g,(t,_,p)=>U[p]?`url(${U[p]})`:t);window.RUTA=async p=>URL.createObjectURL(await uno(p));
+ const h=T['index.html'].replace(/<link rel="stylesheet" href="fonts.css">/,()=>`<style>${css}</style>`).replace(/<script src="([^"]+)"/g,(t,p)=>U[p]?`<script src="${U[p]}"`:t);document.open();document.write(h);document.close()}
+$('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;di('Abriendo…');let paso='clave';try{
+ if(!crypto.subtle)throw Error('la dirección tiene que empezar con https');
+ const c=$('c').value.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!=12){di(`La clave tiene 12 letras y números; escribiste ${c.length}.`);$('b').disabled=false;return}
+ const d=await baja('datos/indice'),k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:d.slice(0,16),iterations:600000},k0,{name:'AES-GCM',length:256},false,['decrypt']);
+ let m;try{m=JSON.parse(new TextDecoder().decode(await abreDatos(k,d,16)))}catch{di('Esa clave no es. Revisala y probá de nuevo.');$('b').disabled=false;return}
+ try{paso='guardar';const w=await espera(obrero,12000);await espera(db('readwrite',s=>s.put(k,'k')),4000);
+  await new Promise((ok,no)=>{const h=new MessageChannel();let t;const v=()=>{clearTimeout(t);t=setTimeout(()=>no(Error('tiempo')),20000)};v();h.port1.onmessage=x=>{v();if(x.data.n)di(`Guardando en el teléfono… ${Math.round(x.data.n*100)} %`);else{clearTimeout(t);x.data.ok?ok():no(Error('guardado'))}};w.postMessage('baja',[h.port2])});
+  if(!sessionStorage.v){sessionStorage.v=1;location.reload();return}}catch(x){console.warn(x)}
+ paso='abrir';await enMemoria(k,m)}
+ catch(x){di(`No se pudo ${paso=='clave'?'leer la app':'abrir'} (${x.message||x}). Revisá la conexión y probá de nuevo.`);$('b').disabled=false}};
 </script></body></html>
