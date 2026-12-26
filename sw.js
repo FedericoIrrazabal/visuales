@@ -1,0 +1,13 @@
+// Descifra la app adentro del teléfono y la guarda para usarla sin internet. Lo publicado está cifrado.
+const V='b6c0bff5b4ad',C='visuales-'+V,G='visuales-grandes',FIJOS=['index.html','manifest.webmanifest','icono-180.png','icono-192.png','icono-512.png','icono-lleno.png','datos/indice'];
+const db=f=>new Promise((ok,no)=>{const r=indexedDB.open('visuales-clave',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const q=f(r.result.transaction('k').objectStore('k'));q.onsuccess=()=>{r.result.close();ok(q.result)};q.onerror=()=>no(q.error)}});
+let est;const abre=()=>est||=(async()=>{const k=await db(s=>s.get('k'));if(!k)return null;const d=await trae('datos/indice');return{k,m:JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},k,d.slice(28))))}})().then(r=>{if(!r)est=null;return r},()=>est=null);
+async function trae(u,g){const r=await caches.match(u)||await fetch(u,{cache:'no-cache'}).then(async f=>{if(!f.ok)throw Error(f.status);const c=await caches.open(g?G:C);await c.put(u,f.clone()).catch(()=>{});return f});return new Uint8Array(await r.arrayBuffer())}
+const baja=async(e,av)=>{const L=Object.values(e.m).filter(x=>!x[2]);let n=0;for(let i=0;i<L.length;i+=6){await Promise.all(L.slice(i,i+6).map(x=>trae('datos/'+x[0])));n+=6;av?.(Math.min(1,n/L.length))}};
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(C);await c.addAll(FIJOS.map(u=>new Request(u,{cache:'reload'})));const s=await abre();if(s)await baja(s);await skipWaiting()})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k!=C&&k!=G)await caches.delete(k);await clients.claim()})()));
+self.addEventListener('message',e=>{if(e.data!='baja')return;const p=e.ports[0];e.waitUntil((async()=>{try{est=null;await baja(await abre(),n=>p.postMessage({n}));p.postMessage({ok:1})}catch{p.postMessage({ok:0})}})())});
+const base=new URL('./',location).pathname;
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!='GET'||u.origin!=location.origin||!u.pathname.startsWith(base))return;const p=decodeURIComponent(u.pathname.slice(base.length))||'index.html';if(p=='sw.js'||p.startsWith('datos/'))return;
+ e.respondWith((async()=>{const s=await abre(),x=s?.m[p];if(!x)return await caches.match(p,{ignoreSearch:true})||fetch(e.request);
+  try{const d=await trae('datos/'+x[0],x[2]);return new Response(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},s.k,d.slice(12)),{headers:{'Content-Type':x[1]}})}catch{return new Response('Falta conexión',{status:503})}})())});
