@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Visuales</title><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-180.png"><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Visuales"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>:root{color-scheme:dark}body{margin:0;min-height:100svh;display:grid;place-content:center;background:#000;color:#f3f3f1;font:17px/1.4 system-ui,sans-serif}form{display:grid;gap:12px;width:min(320px,84vw)}label{font-weight:600}input,button{font:inherit;min-height:50px;border:0;border-radius:10px;padding:0 14px;box-sizing:border-box;width:100%}input{background:#292b2f;color:inherit;letter-spacing:.06em}button{background:#cfd6e6;color:#0c0c0e;font-weight:600}button:disabled{opacity:.5}p{margin:0;color:#a9abb0;min-height:3em}:focus-visible{outline:2px solid #cfd6e6;outline-offset:2px}</style></head><body>
-<form id="f"><label for="c">Clave</label><input id="c" autocomplete="current-password" autocapitalize="characters" autocorrect="off" spellcheck="false" required><button id="b">Abrir</button><p id="m" role="status"></p></form>
+<form id="f"><label for="c">Clave</label><input id="c" autocomplete="current-password" autocapitalize="characters" autocorrect="off" spellcheck="false" required><button id="b">Abrir</button><p id="m" role="status"></p><p style="font-size:13px;min-height:0">Versión 3</p></form>
 <script>
 const $=i=>document.getElementById(i),di=t=>$('m').textContent=t,db=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open('visuales-clave',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('k',m),q=f(t.objectStore('k'));t.oncomplete=()=>{r.result.close();ok(q.result)};t.onerror=()=>no(t.error)}});
 const espera=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('tiempo')),ms))]);
@@ -24,4 +24,5 @@ $('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;di('Abriendo�
   if(!sessionStorage.v){sessionStorage.v=1;location.reload();return}}catch(x){console.warn(x)}
  paso='abrir';await enMemoria(k,m)}
  catch(x){di(`No se pudo ${paso=='clave'?'leer la app':'abrir'} (${x.message||x}). Revisá la conexión y probá de nuevo.`);$('b').disabled=false}};
+if(location.hash.length>9){$('c').value=decodeURIComponent(location.hash.slice(1));history.replaceState(null,'',location.pathname);$('f').requestSubmit()} // enlace con la clave puesta
 </script></body></html>
